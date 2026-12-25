@@ -1,6 +1,8 @@
 // Mesin permainan. Fungsi murni: keadaan lama + aksi -> keadaan baru. Tanpa DOM, tanpa angka acak.
 import { TOKOH, WARGA, TANAMAN, PROYEK, SANTAI, ILMU, KABAR, PERMINTAAN, PERISTIWA, KRISIS, TITIPAN, BAWAAN, SUKA, TERIMA } from './content.js';
 
+import * as D from './dagang.js';
+
 export class Galat extends Error {}
 const tolak = m => { throw new Galat(m); };
 const jepit = (n, a = 0, b = 100) => Math.max(a, Math.min(b, n));
@@ -9,7 +11,7 @@ export const rp = n => (n < 0 ? '-' : '') + 'Rp' + Math.abs(Math.round(n)).toStr
 
 export function baru({ nama = 'Ketua', kampung = 'Kampung Jeda', tokoh = 'jaka' } = {}) {
   const s = {
-    v: 2, nama, kampung, tokoh, hari: 1, fase: 'pagi', aksi: AKSI,
+    v: 3, warung: D.warungBaru(), nama, kampung, tokoh, hari: 1, fase: 'pagi', aksi: AKSI,
     kas: 100000, tab: 30000, trust: 50, ten: 80, eko: 48, ling: 50, sos: 50, bud: 48,
     tampung: 38, iuran: 24000, tas: {}, energi: 100,
     rel: Object.fromEntries(Object.keys(WARGA).map(k => [k, 45])),
@@ -44,6 +46,7 @@ export function terap(s, fx = {}) {
 }
 const sanggup = (s, fx) => { if (fx.kas < 0 && s.kas + fx.kas < 0) tolak('Kas kampung belum cukup.'); if (fx.ten < 0 && s.ten + fx.ten < 0) tolak('Warga terlalu lelah untuk itu.'); };
 const pakai = s => { s.fase === 'siang' || tolak('Ini dikerjakan siang hari.'); s.krisis && tolak('Kampung sedang bangkit bersama. Selesaikan itu dulu.'); s.aksi > 0 || tolak('Kegiatan hari ini sudah cukup. Lanjutkan ke sore.'); s.aksi--; };
+export const ceritaWarung = s => s.hari % 3 === 2 && s.warung.dengar !== s.hari && s.warung.tgl === s.hari && s.warung.i === 2 ? D.CERITA[s.warung.cerita % D.CERITA.length] : null;
 const catat = (s, t) => { s.jejak.unshift({ th: tahun(s), hari: s.hari, t }); s.jejak.length = Math.min(s.jejak.length, 40); };
 
 export function biaya(s, id, cara) {
@@ -55,7 +58,7 @@ export const matang = p => !!p?.c && p.umur >= TANAMAN[p.c].hari;
 export const harga = (s, k) => TANAMAN[k] ? hasilPanen(s, k) : BAWAAN[k].hasil;
 export const nilaiTas = s => Object.entries(s.tas).reduce((a, [k, n]) => a + n * harga(s, k), 0);
 /** Simpanan versi lama tetap bisa dibuka. */
-export function perbarui(s) { if (s.v === 1) { s.tab += s.hasil || 0; delete s.hasil; const l = s.ladang; s.ladang = Array(PETAK).fill(null); l.forEach((p, i) => { if (p) s.ladang[i] = { c: p.c, umur: p.umur, air: 0 }; }); s.tas = {}; s.energi = 100; s.v = 2; } return s; }
+export function perbarui(s) { if (s.v === 1) { s.tab += s.hasil || 0; delete s.hasil; const l = s.ladang; s.ladang = Array(PETAK).fill(null); l.forEach((p, i) => { if (p) s.ladang[i] = { c: p.c, umur: p.umur, air: 0 }; }); s.tas = {}; s.energi = 100; s.v = 2; } if (s.v === 2) { s.warung = D.warungBaru(); s.v = 3; } return s; }
 export const hasilPanen = (s, c) => Math.round(TANAMAN[c].hasil * (1 + (tokohNya(s).panen || 0) + (s.ilmu.tani >= 3 ? .15 : 0) + (s.jadi.kebun ? .2 : 0)) / 10) * 10;
 
 // Kepercayaan 50%, kepentingan 40%, suasana 10%. Setuju bila skor >= 55; lolos bila suara >= 60.
@@ -68,7 +71,24 @@ export function hitungSuara(s, id) {
 }
 const bolehProyek = (s, id) => { s.jadi[id] && tolak('Sudah selesai dibangun.'); s.jadi[PROYEK[id].tolak] && tolak('Kali sudah ditangani dengan cara lain.'); };
 
+const hariWarung = s => { const w = s.warung; if (w.tgl !== s.hari) Object.assign(w, { tgl: s.hari, i: 0, masuk: 0, modal: 0 }); return w; };
+export const warungBuka = s => s.fase === 'siang' && !s.krisis && s.warung.tutup !== s.hari;
+export const saranStok = s => D.lepasKunci(s.warung.n).map(k => [k, Math.max(0, (D.BARANG[k].jual > 400 ? 4 : 6) - (s.warung.stok[k] || 0))]).filter(x => x[1]);
 const A = {
+  belanja(s, k, n) { const b = D.BARANG[k], w = s.warung; b && !b.ladang && b.lv <= D.tingkat(w.n) && Number.isInteger(n) && n > 0 || tolak('Barang ini belum tersedia.'); (w.stok[k] || 0) + n <= D.MAKS || tolak('Raknya sudah penuh.'); s.tab >= b.beli * n || tolak('Uang warung belum cukup.'); s.tab -= b.beli * n; w.stok[k] = (w.stok[k] || 0) + n; },
+  isiRak(s) { const l = saranStok(s); l.length || tolak('Rak sudah cukup.'); let x = 0; for (let r = 0; r < 6; r++) for (const [k, n] of l) if (r < n && s.tab >= D.BARANG[k].beli) { A.belanja(s, k, 1); x++; } x || tolak('Uang warung belum cukup. Layani dulu dengan barang yang ada.'); return `${x} barang datang diantar Bang Asep.`; },
+  titipLadang(s) { let x = 0; for (const k of ['kangkung', 'singkong']) if (s.tas[k]) { s.warung.stok[k] = (s.warung.stok[k] || 0) + s.tas[k]; x += s.tas[k]; delete s.tas[k]; } x || tolak('Belum ada kangkung atau singkong di tas.'); return `${x} hasil ladang masuk rak.`; },
+  layani(s, isi, cara) {
+    warungBuka(s) || tolak('Warung sedang tutup.'); const w = hariWarung(s), p = D.pesanan(w, s.hari, w.i); w.i < D.jumlahPembeli(w) || tolak('Pembeli hari ini sudah selesai.');
+    for (const [k, n] of Object.entries(isi)) n > 0 && n <= (p.isi[k] || 0) && n <= (w.stok[k] || 0) || tolak('Barangnya belum sesuai pesanan.');
+    cara !== 'lunas' && !p.bon && tolak('Pembeli ini membayar tunai.');
+    const t = D.total(isi); for (const [k, n] of Object.entries(isi)) { w.stok[k] -= n; w.modal += (D.BARANG[k].beli || 0) * n; }
+    if (cara === 'lunas') { s.tab += t; w.masuk += t; } else if (cara === 'bon') { w.bon.push({ p: p.siapa, t, h: s.hari }); terap(s, { sos: .4 }); } else terap(s, { sos: .6, trust: .5 });
+    if (t) { w.n++; w.beli[p.siapa] = (w.beli[p.siapa] || 0) + 1; terap(s, { eko: .12, trust: .15 }); } w.i++; if (w.i >= D.jumlahPembeli(w)) w.tutup = s.hari;
+  },
+  dengar(s, i) { const c = ceritaWarung(s), o = c?.o[i]; o || tolak('Belum ada cerita hari ini.'); terap(s, o[1]); s.warung.cerita++; s.warung.dengar = s.hari; return o[2]; },
+  tutupWarung(s) { warungBuka(s) || tolak('Warung sudah tutup.'); hariWarung(s).tutup = s.hari; },
+  hias(s, k) { const h = D.HIAS[k], w = s.warung; h && !w[k] || tolak('Sudah terpasang.'); h.lv <= D.tingkat(w.n) || tolak('Tingkat warung belum cukup.'); s.tab >= h.h || tolak('Uang warung belum cukup.'); s.tab -= h.h; w[k] = 1; terap(s, h.fx); return `${h.n} terpasang.`; },
   jawab(s, i) { const p = permintaan(s), o = p?.o[i]; (o && !s.lakukan.jawab && s.fase === 'pagi') || tolak('Sudah dijawab.'); sanggup(s, o[1]); terap(s, o[1]); s.lakukan.jawab = 1; return o[2]; },
   niat(s, id) { s.fase === 'pagi' || tolak('Niat dipilih pagi hari.'); const n = s.niat.indexOf(id); if (n >= 0) s.niat.splice(n, 1); else if (s.niat.length < 3) s.niat.push(id); else tolak('Tiga niat sudah cukup untuk satu hari.'); },
   mulai(s) { s.fase === 'pagi' || tolak('Hari sudah dimulai.'); s.fase = 'siang'; s.aksi = AKSI; },
@@ -119,6 +139,7 @@ const A = {
     if (beres) terap(s, { trust: beres });
     for (const p of s.ladang) if (p) { if (p.c && (p.air || hujan(s))) p.umur++; p.air = 0; }
     s.energi = 100;
+    const lunas = s.warung.bon.filter(b => s.hari - b.h >= 2); if (lunas.length) { s.warung.bon = s.warung.bon.filter(b => !lunas.includes(b)); for (const b of lunas) { s.tab += b.t; kabar.push(`${D.PEMBELI[b.p].n} melunasi bon ${rp(b.t)}.`); } }
     terap(s, { ten: 10 + (t.pulih || 0) });
     if (s.ten < 12) { terap(s, { trust: -2 }); kabar.push('Warga kelelahan. Besok, ajak mereka bersantai.'); }
     if (s.kerja && --s.kerja.sisa <= 0) {

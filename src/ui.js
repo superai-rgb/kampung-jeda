@@ -4,13 +4,17 @@ import * as J from './jaga.js';
 import * as K from './kripto.js';
 import { kampung, tokoh, warga } from './scene.js';
 import { dunia, ikonAlat } from './dunia.js';
+import { panggung3d } from './panggung3d.js';
+import { warung as bukaWarung } from './warung.js';
+import { orang, warungGbr, duduk } from './lukis.js';
+import { PEMBELI, TINI } from './dagang.js';
 import { bunyi, suara } from './suara.js';
 
 const $ = i => document.getElementById(i), KUNCI = 'kampung-jeda-1', TINJAU = document.querySelector('meta[name=kj-mode]')?.content === 'tinjau';
 const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const rp = E.rp, pct = n => Math.round(n);
-let d = { game: null, cfg: { aman: true, pemicu: [], orang: '', kontak: '', kuis: 0, restu: false, suara: true }, pos: null, jam: 6, alat: 'cangkul', bibit: 'singkong', ajar: 0, jaga: J.jagaBaru(), jurnal: [], garam: '', cek: null };
-let D = null, simpanBisa = true, layar = 'sampul', panel = null, pesan = '', di = 'balai', kunci = null, siap = { tokoh: 'jaka', nama: '', kampung: '' }, kuis = null, napas = 0, tertunda = '';
+let d = { game: null, cfg: { aman: true, pemicu: [], orang: '', kontak: '', kuis: 0, restu: false, suara: true, petunjuk: true, bacakan: false }, pos: null, jam: 6, alat: 'cangkul', bibit: 'singkong', ajar: 0, jaga: J.jagaBaru(), jurnal: [], garam: '', cek: null };
+let D = null, WR = null, simpanBisa = true, layar = 'sampul', panel = null, pesan = '', di = 'balai', kunci = null, siap = { tokoh: 'jaka', nama: '', kampung: '' }, kuis = null, napas = 0, tertunda = '';
 try { const x = JSON.parse(localStorage.getItem(KUNCI)); if (x?.game?.v) E.perbarui(x.game); if (x?.jaga) d = { ...d, ...x, cfg: { ...d.cfg, ...x.cfg }, jaga: { ...d.jaga, ...x.jaga } }; } catch { }
 const simpan = () => { try { localStorage.setItem(KUNCI, JSON.stringify(d)); simpanBisa = true; } catch { simpanBisa = false; } };
 const T = (a, isi, p = '', k = '', x = '') => `<button class="tb ${k}" data-a="${a}" data-p="${esc(p)}" ${x}>${isi}</button>`;
@@ -31,9 +35,7 @@ const opsi = (a, o) => `<div class="pilih">${o.map((x, i) => T(a, `${x[0]}<small
 function gambar() {
   const app = $('app');
   if (layar === 'sampul') {
-    const g = d.game || E.baru();
-    app.innerHTML = `<div class="penuhlayar"><div class="sampul"><div class="gbr" id="sg"><div class="papan"><h1>Kampung Jeda</h1></div><div class="rombongan">${['robot', 'cobek', 'jago', 'becak', 'kapten', 'lele', 'tumpeng', 'layang'].map(t => tokoh(t)).join('')}</div></div><div class="kaki"><p>Tahun 1985, kamu pulang dan diminta menjadi ketua RW. Bangun kampungmu pelan-pelan, bersama warganya.</p><div class="baris">${d.game ? T('lanjut', 'Lanjutkan ' + esc(d.game.kampung), '', 'utama') : T('siapkan', 'Mulai dari kampung', '', 'utama')}${T('jeda', 'Aku butuh jeda sekarang')}</div><p class="kecil">Dirancang untuk orang dewasa. Permainan ini membantu mengelola dorongan dan bukan pengganti pengobatan. Naskahnya belum ditinjau psikolog.${TINJAU ? " Ini versi peninjau: alatnya ada di Catatan." : ""}</p></div></div></div>`;
-    const k = $('sg'), s = document.createElement('template'); s.innerHTML = kampung({ ...g, fase: 'sore', hari: 1 }, k.clientWidth || 800, k.clientHeight || 420); k.prepend(s.content);
+    app.innerHTML = `<div class="penuhlayar"><div class="sampul"><div class="gbr" id="sg">${warungGbr({ spanduk: 1, lampion: 1 }, 'siang', false, [['asep', 335, 330], ['wati', 672, 300], ['', 500, 385]].map(([k, x, h]) => duduk(orang(PEMBELI[k] || TINI, 'senang'), x, h)).join(''))}<div class="rombongan">${['robot', 'cobek', 'becak', 'kapten', 'jago', 'tumpeng'].map(t => tokoh(t)).join('')}</div></div><div class="kaki"><h1>Kampung Jeda</h1><p>Jaga warung, layani tetangga, dan bangun kampungmu. Pelan-pelan saja, tidak ada yang mengejar.</p><div class="baris">${d.game ? T('lanjut', 'Lanjutkan', '', 'utama raksasa') : T('siapkan', 'Mulai bermain', '', 'utama raksasa')}${T('jeda', 'Aku butuh jeda sekarang')}</div><p class="kecil">Dirancang untuk orang dewasa. Permainan ini membantu mengelola dorongan dan bukan pengganti pengobatan. Naskahnya belum ditinjau psikolog.${TINJAU ? ' Ini versi peninjau: alatnya ada di Catatan.' : ''}</p></div></div></div>`;
   } else if (layar === 'siapkan') {
     const t = C.TOKOH.find(x => x.id === siap.tokoh);
     app.innerHTML = `<div class="penuhlayar"><form class="siapkan" data-f="mulai"><h1>Siapa yang pulang ke kampung?</h1><div class="profil" aria-live="polite">${tokoh(t.id)}<div><h2>${t.nama}</h2><p class="kecil">${t.jenis}</p><p>"${t.kata}"</p><p><b>${t.sifat}</b></p></div></div><div class="para">${C.TOKOH.map(x => `<button type="button" data-a="tokoh" data-p="${x.id}" aria-pressed="${x.id === t.id}">${tokoh(x.id)}${x.nama}</button>`).join('')}</div><div class="dua"><label>Nama panggilan<input id="nama" maxlength="20" value="${esc(siap.nama)}" placeholder="${t.nama}" autocomplete="off"></label><label>Nama kampung<input id="kampung" maxlength="24" value="${esc(siap.kampung)}" placeholder="Kampung Jeda" autocomplete="off"></label></div>
@@ -42,31 +44,40 @@ function gambar() {
     const sisa = Math.max(0, d.jaga.kunciSampai - Date.now()), jam = new Date(d.jaga.kunciSampai);
     app.innerHTML = `<div class="penuhlayar"><div class="sampul"><div class="gbr" id="sg"></div><div class="kaki"><h2>Hari sudah malam</h2><p>Lampu pos ronda menyala. Bu Tini menutup warung. "Istirahat dulu, Ketua. Besok kita sambung," katanya.</p><p><b>Kampung buka lagi pukul ${String(jam.getHours()).padStart(2, '0')}.${String(jam.getMinutes()).padStart(2, '0')}</b>, sekitar ${Math.ceil(sisa / 36e5)} jam lagi. Semua kemajuan tersimpan.</p><div class="baris">${T('jeda', 'Aku butuh jeda')}${T('buka', 'Tulis jurnal', 'jurnal')}${TINJAU ? T('lepas', 'Buka kunci (peninjau)') : ''}</div></div></div></div>`;
     const k = $('sg'), s = document.createElement('template'); s.innerHTML = kampung({ ...d.game, fase: 'malam' }, k.clientWidth || 800, k.clientHeight || 420); k.append(s.content);
+  } else if (layar === 'warung') {
+    if (!app.querySelector('.wr')) { D?.tutup(); D = null; WR?.tutup(); WR = bukaWarung(app, { game: () => d.game, cfg: () => d.cfg, T, aksi: (...a) => { pesan = ''; return lakukan(...a); }, pesan: () => pesan, buka: bukaPanel, kampung: keKampung, sore: keSore }); } else WR.gambar();
   } else {
     if (!app.querySelector('.dunia')) {
       D?.tutup();
       app.innerHTML = `<div class="dunia"><canvas id="kv" tabindex="0" role="application" aria-label="Kampung. Panah atau WASD untuk berjalan, Z untuk bicara dan mengambil, X untuk memakai alat, 1 sampai 3 memilih alat. Menu berisi daftar tempat."></canvas>
-<div class="hud"><div class="jam" id="jam"></div><div class="baris kanan">${T('buka', 'Menu', 'menu')}${T('jeda', 'Jeda', '', 'jeda', 'title="Napas, orang tepercaya, dan bantuan"')}</div></div><div class="takar" id="takar"></div><p class="kabarkecil" id="kecil" role="status"></p>
+<div class="hud"><div class="jam" id="jam"></div><div class="baris kanan">${T('warung', 'Warung')}${T('buka', 'Menu', 'menu')}${T('jeda', 'Jeda', '', 'jeda', 'title="Napas, orang tepercaya, dan bantuan"')}</div></div><div class="takar" id="takar"></div><button class="tujuan" id="tujuan" data-a="antar"></button><p class="kabarkecil" id="kecil" role="status"></p>
 <div class="bawahan"><div class="dpad" id="dpad" aria-hidden="true"><svg viewBox="0 0 120 120"><path d="M42 8q0-6 6-6h24q6 0 6 6v34h34q6 0 6 6v24q0 6-6 6H78v34q0 6-6 6H48q-6 0-6-6V78H8q-6 0-6-6V48q0-6 6-6h34z"/><path class="pn" d="M60 12l10 14H50zM60 108l10-14H50zM12 60l14-10v20zM108 60L94 50v20z"/><circle cx="60" cy="60" r="11"/></svg></div><div class="alat" id="alat" role="toolbar" aria-label="Alat"></div><div class="ab"><button class="bb" id="bB" aria-label="Tombol B, pakai alat">B<small>Alat</small></button><button class="ba" id="bA" aria-label="Tombol A, bicara atau ambil">A<small id="kA">Ambil</small></button></div></div>
 <div class="obrol" id="obrol" role="dialog" aria-live="polite" hidden></div></div>`;
-      D = dunia($('kv'), { pos: d.pos, game: () => d.game, jam: () => d.jam, jeda: () => layar !== 'main' || !!panel || !!obr || $('jeda').open, aksi: sasaran, petak: petakPintar, langkah: () => bunyi('langkah'), detak, pancingSelesai() { if (lakukan('ambil', 'ikan', d.game.lakukan.ikan || 0)) { bunyi('panen'); D.kilau(D.aku.x + 50, D.aku.y - 40); kecil('Seekor mujair. Napasmu juga lebih panjang.'); } else kecil(pesan); hudSegar(); }, batalPancing: () => kecil('Kailnya digulung.'), bawah: () => $('app').clientWidth < 620 ? .42 : .5 });
+const atur = { tujuan: () => tujuan()[1], pos: d.pos, game: () => d.game, jam: () => d.jam, jeda: () => layar !== 'main' || !!panel || !!obr || $('jeda').open, aksi: sasaran, petak: petakPintar, langkah: () => bunyi('langkah'), detak, pancingSelesai() { if (lakukan('ambil', 'ikan', d.game.lakukan.ikan || 0)) { bunyi('panen'); D.kilau(D.aku.x + 50, D.aku.y - 40); kecil('Seekor mujair. Napasmu juga lebih panjang.'); } else kecil(pesan); hudSegar(); }, batalPancing: () => kecil('Kailnya digulung.'), bawah: () => $('app').clientWidth < 620 ? .42 : .5 };
+      try { D = dunia($('kv'), atur, panggung3d); } catch (e) { console.warn('3D tidak tersedia, memakai gambar 2D', e); const k = $('kv'), n = k.cloneNode(); k.replaceWith(n); D = dunia(n, atur); }
       D.tokoh(d.game.tokoh); tangan(); $('kv').focus({ preventScroll: true }); window.__D = TINJAU ? D : undefined;
     }
     hudSegar();
   }
 }
+const keKampung = () => { layar = 'main'; $('app').innerHTML = ''; gambar(); if (!d.ajar && d.game.fase === 'siang') setTimeout(ajari, 350); }, keWarung = () => { layar = 'warung'; panel = null; gambarPanel(); $('app').innerHTML = ''; gambar(); };
 /* ---------- dunia jelajah: HUD, tombol, percakapan ---------- */
+/** Langkah berikutnya yang disarankan: [teks, tempat] */
+function tujuan() {
+  const s = d.game; if (s.fase === 'pagi') return ['Baca kabar pagi', 'rumah']; if (s.krisis) return ['Bantu warga di balai', 'balai']; if (s.fase === 'sore') return ['Berkumpul di balai', 'balai']; if (s.fase === 'malam') return ['Pulang dan tidur', 'rumah'];
+  if (s.ladang.some(E.matang)) return ['Panen ladang', 'ladang']; if (E.warungBuka(s)) return ['Jaga warung', 'warung']; if (Object.keys(s.tas).length) return ['Setor hasil', 'kotak']; if (s.ladang.some(p => p?.c && !p.air)) return ['Siram ladang', 'ladang']; if (s.aksi && !s.kerja && s.ten >= 30) return ['Bangun kampung', 'balai']; if (s.aksi && s.ten < 70 && !s.lakukan.stancap) return ['Santai di lapangan', 'lapangan']; return ['Rebahan sampai sore', 'rumah'];
+}
 let obr = null, waktuKecil = 0, terakhirHud = '';
 const NAMAALAT = { cangkul: 'Cangkul', siram: 'Siraman', tanam: 'Bibit' };
 const NAMABAWAAN = k => (C.TANAMAN[k] || C.BAWAAN[k]).nama;
 function hudSegar() {
   const s = d.game; if (!$('jam') || !s) return; const jm = Math.floor(d.jam), mn = Math.floor(d.jam % 1 * 6) * 10, isiTas = Object.entries(s.tas), M = (n, v, p, x = '') => `<div class="${x}">${n} <b>${v}</b>${p == null ? '' : `<span class="bar"><i class="${p < 30 ? 'rendah' : ''}" style="width:${p}%"></i></span>`}</div>`;
   const h = `<b>${String(jm).padStart(2, '0')}.${String(mn).padStart(2, '0')}</b><span>${E.tahun(s)}, hari ${E.hariMusim(s)} dari 7<br>${E.hujan(s) ? 'Musim hujan' : 'Musim kering'}, ${NAMAFASE[s.fase].toLowerCase()}</span>`;
-  const t = M('Energimu', pct(s.energi), s.energi) + M('Tenaga warga', pct(s.ten), s.ten) + M('Percaya', pct(s.trust), s.trust, 'lebar') + M('Bahagia', E.ibkk(s), E.ibkk(s), 'lebar') + `<div class="angka">Kas <b>${rp(s.kas)}</b></div><div class="angka">Tabungan <b>${rp(s.tab)}</b></div>${isiTas.length ? `<div class="angka">Tas <b>${isiTas.map(([k, n]) => `${n} ${NAMABAWAAN(k).toLowerCase()}`).join(', ')}</b></div>` : ''}${s.fase === 'siang' ? `<div class="angka">Kegiatan <b>${s.aksi} lagi</b></div>` : ''}`;
+  const t = M('Energimu', pct(s.energi), s.energi) + M('Tenaga warga', pct(s.ten), s.ten) + `<div class="angka">Uang <b>${rp(s.tab)}</b></div>${isiTas.length ? `<div class="angka">Tas <b>${isiTas.map(([k, n]) => `${n} ${NAMABAWAAN(k).toLowerCase()}`).join(', ')}</b></div>` : ''}${s.fase === 'siang' ? `<div class="angka">Kegiatan <b>${s.aksi} lagi</b></div>` : ''}`;
   const a = Object.keys(NAMAALAT).map((k, i) => `<button data-a="alat" data-p="${k}" aria-pressed="${d.alat === k}" title="${NAMAALAT[k]} (${i + 1})">${ikonAlat(k)}<span>${k === 'tanam' ? C.TANAMAN[d.bibit].nama : NAMAALAT[k]}</span></button>`).join('');
-  const semua = h + t + a; if (semua === terakhirHud && $('alat').firstChild) return; terakhirHud = semua; $('jam').innerHTML = h; $('takar').innerHTML = t; $('alat').innerHTML = a;
+  const tj = tujuan()[0], semua = h + t + a + tj; if (semua === terakhirHud && $('alat').firstChild) return; terakhirHud = semua; $('jam').innerHTML = h; $('takar').innerHTML = t; $('alat').innerHTML = a; $('tujuan').innerHTML = `<small>Berikutnya</small>${tj}`;
 }
-function kecil(t) { const e = $('kecil'); if (!e) return; e.textContent = t; e.classList.add('ada'); clearTimeout(waktuKecil); waktuKecil = setTimeout(() => e.classList.remove('ada'), 3200); pesan = ''; }
+function kecil(t) { const e = $('kecil'); if (!e) { pesan = ''; return; } e.textContent = t; e.classList.add('ada'); clearTimeout(waktuKecil); waktuKecil = setTimeout(() => e.classList.remove('ada'), 3200); pesan = ''; }
 let hudT = 0;
 // Jam berjalan hanya saat kamu berjalan-jalan. Berhenti pada 17.00 menunggu sore, dan malam tidak pernah memaksa.
 function detak(dt) {
@@ -108,7 +119,7 @@ function sasaran(o) {
   if (o.jenis === 'mancing') { D.mancing(); return kecil('Ikuti napasnya. Bergerak berarti berhenti memancing.'); }
   if (o.k === 'rumah') return rumah(); if (o.k === 'kotak') return kotak(); if (o.k === 'situ') return bukaJeda();
   if (o.k === 'balai' && s.fase === 'sore') return bukaPanel('sore');
-  di = o.k; pesan = ''; bukaPanel(o.k); if (s.fase !== 'siang') { berita = 'Tempat ini bisa dilihat, tetapi kegiatan warga dilakukan siang hari.'; gambarPanel(); }
+  di = o.k; pesan = ''; if (o.k === 'warung' && E.warungBuka(s)) return bicara('Bu Tini', warga('tini', C.WARGA.tini.warna), 'Mau jaga warung sekarang, atau duduk dulu?', [['Jaga warung', keWarung], ['Duduk di warung', () => bukaPanel('warung')]]); bukaPanel(o.k); if (s.fase !== 'siang') { berita = 'Tempat ini bisa dilihat, tetapi kegiatan warga dilakukan siang hari.'; gambarPanel(); }
 }
 const tolakan = () => { bunyi('tolak'); kecil(pesan); };
 function pakaiAlat(k = d.alat, i = D.petakDepan()) {
@@ -135,8 +146,8 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('keyup', e => { if (tombol.delete(e.code) && D) setirKeyboard(); });
 const lepas = () => { tombol.clear(); if (D) D.kendali.x = D.kendali.y = 0; }; addEventListener('blur', lepas);
-const AJARAN = ['Pulang juga akhirnya! Jalan pakai tombol arah, atau ketuk saja tempat yang mau kamu datangi.', 'Dekati orang, papan, atau pintu, lalu tekan A. Yang ada gelembung di kepalanya ingin mengobrol.', 'Ladangmu di selatan rumah. Cangkul, tanam, lalu siram dengan B. Tanaman hanya tumbuh kalau tanahnya basah.', 'Tidak ada yang mengejar di sini. Kalau berat, tombol Jeda selalu ada di pojok.'];
-function ajari(i = 0) { if (i >= AJARAN.length) { d.ajar = 1; simpan(); return; } bicara('Bu RT Suryani', warga('burt', C.WARGA.burt.warna), AJARAN[i], [[i === 3 ? 'Siap, Bu' : 'Lanjut', () => ajari(i + 1)], ...(i ? [] : [['Aku sudah tahu', () => { d.ajar = 1; simpan(); }]])]); }
+const AJARAN = ['Pulang juga akhirnya! Bingung mau ke mana? Tekan tombol kuning Berikutnya, nanti kamu diantar.', 'Kalau mau jalan sendiri, pakai tombol arah atau ketuk tempat tujuannya.', 'Dekati orang, papan, atau pintu, lalu tekan A. Yang ada gelembung di kepalanya ingin mengobrol.', 'Ladangmu di selatan rumah. Cangkul, tanam, lalu siram dengan B. Tanaman hanya tumbuh kalau tanahnya basah.', 'Tidak ada yang mengejar di sini. Kalau berat, tombol Jeda selalu ada di pojok.'];
+function ajari(i = 0) { if (i >= AJARAN.length) { d.ajar = 1; simpan(); return; } bicara('Bu RT Suryani', warga('burt', C.WARGA.burt.warna), AJARAN[i], [[i === 4 ? 'Siap, Bu' : 'Lanjut', () => ajari(i + 1)], ...(i ? [] : [['Aku sudah tahu', () => { d.ajar = 1; simpan(); }]])]); }
 
 /* ---------- panel ---------- */
 const orangnya = (k, isi) => `<li class="orang">${warga(k, C.WARGA[k].warna)}<div><h3>${C.WARGA[k].nama}</h3><p class="kecil">${C.WARGA[k].faksi} · keakraban ${pct(d.game.rel[k])}</p></div>${isi ? `<div style="grid-column:1/-1">${isi}</div>` : ''}</li>`;
@@ -174,6 +185,7 @@ const P = {
     const s = d.game;
     return ['Papan ladang', `<ol><li>Cangkul petak kosong.</li><li>Tanam bibit.</li><li>Siram setiap hari. Hujan menyiramkannya untukmu.</li><li>Panen dengan A, lalu bawa ke kotak setoran atau berikan ke warga.</li></ol><p class="kecil">Tanaman yang lupa disiram tidak mati, hanya menunggu.</p>${bibit()}${s.jadi.kebun ? '' : proyek2('kebun')}<h3>Belajar bersama</h3>${ilmu('tani')}`];
   },
+  atur() { const s = (a, t, k, n) => `<button class="saklar" data-a="${a}" data-p="" role="switch" aria-checked="${!!n}"><span><b>${t}</b><small>${k}</small></span><i></i></button>`; return ['Atur', `<div class="saklar2">${s('suara', 'Suara', 'Bunyi kecil saat bermain', d.cfg.suara)}${s('petunjuk', 'Petunjuk barang', 'Barang yang diminta diberi bingkai kuning', d.cfg.petunjuk)}${s('bacakan', 'Bacakan pesanan', 'Pesanan dibacakan, bila perangkatmu mendukung', d.cfg.bacakan)}</div><p>Pembeli tidak akan pergi karena menunggu. Tidak ada hitungan mundur.</p>${T('tutup', 'Selesai', '', 'utama')}`]; },
   bibit() { return ['Pilih bibit', bibit()]; },
   menu() {
     return ['Menu', `<div class="tiga">${T('buka', 'Koran', 'koran')}${T('buka', 'Jurnal', 'jurnal')}${T('buka', 'Catatan', 'catatan')}</div><h3>Pergi ke</h3><div class="tiga">${[['rumah', 'Rumah'], ['ladang', 'Ladang'], ['balai', 'Balai RW'], ['warung', 'Warung'], ['pos', 'Pos ronda'], ['lapangan', 'Lapangan'], ['kali', 'Kali'], ['sanggar', 'Sanggar & pasar'], ['bambu', 'Kebun bambu'], ['dermaga', 'Situ Jeda']].map(([k, n]) => T('pergi', n, k)).join('')}</div><h3>Kendali</h3><p>Tombol arah atau ketuk tempat tujuan untuk berjalan. A untuk bicara, melihat, dan panen. B untuk memakai alat. Di keyboard: panah atau WASD, Z, X, dan 1 sampai 3.</p><div class="baris">${T('suara', d.cfg.suara ? 'Matikan suara' : 'Nyalakan suara')}${T('ajari', 'Ulangi penjelasan Bu RT')}</div>`];
@@ -254,17 +266,18 @@ const BAHAYA = /bunuh diri|akhiri hidup|mengakhiri hidup|ingin mati|mau mati|pen
 const main = () => { layar = J.terkunci(d.jaga) ? 'istirahat' : 'main'; $('app').innerHTML = ''; gambar(); if (layar === 'main') bukaPanel(J.perluSapa(d.jaga) ? 'sapa' : d.game.fase === 'pagi' ? 'pagi' : null); };
 const segar = () => { berita = pesan; gambar(); gambarPanel(); };
 const A = {
+  w(p, b) { WR.tekan(p, b); }, antar() { const [, k] = tujuan(); if (d.game.fase === 'pagi') return bukaPanel('pagi'); if (!D.antar(k)) { D.ke(k); } $('kv').focus({ preventScroll: true }); }, warung: keWarung, petunjuk() { d.cfg.petunjuk = !d.cfg.petunjuk; simpan(); gambarPanel(); }, bacakan() { d.cfg.bacakan = !d.cfg.bacakan; simpan(); gambarPanel(); },
   siapkan() { layar = 'siapkan'; gambar(); }, lanjut: main, jeda: bukaJeda, napas: mulaiNapas, tutupJeda() { $('jeda').close(); },
   tokoh(p) { siap = { tokoh: p, nama: $('nama').value, kampung: $('kampung').value }; ingatSiap(); const y = $('app').firstChild.scrollTop; gambar(); $('app').firstChild.scrollTop = y; document.querySelector(`[data-a=tokoh][data-p=${p}]`).focus({ preventScroll: true }); },
-  tutup() { const p = panel; panel = d.game?.fase === 'pagi' && layar === 'main' && p !== 'pagi' ? 'pagi' : null; gambarPanel(true); gambar(); if (!panel) { $('kv')?.focus({ preventScroll: true }); if (d.game?.fase === 'pagi' && layar === 'main') kecil('Tekan A di dekat rumah untuk membaca kabar pagi.'); } },
+  tutup() { const p = panel; panel = d.game?.fase === 'pagi' && layar === 'main' && p !== 'pagi' ? 'pagi' : null; pesan = layar === 'warung' ? '' : pesan; gambarPanel(true); gambar(); if (!panel) { $('kv')?.focus({ preventScroll: true }); if (d.game?.fase === 'pagi' && layar === 'main') kecil('Tekan A di dekat rumah untuk membaca kabar pagi.'); } },
   buka(p) { if (p.split(':')[0] === 'jurnal') tertunda = ''; bukaPanel(p); if (p.startsWith('jurnal') && panel) berita = ''; },
   alat(p) { if (p === 'tanam' && d.alat === 'tanam') return bukaPanel('bibit'); d.alat = p; bunyi('buka'); simpan(); hudSegar(); $('kv').focus({ preventScroll: true }); }, bibit(p) { d.bibit = p; d.alat = 'tanam'; simpan(); gambarPanel(); hudSegar(); },
   obrol(p) { const f = obr?.pilihan[+p]?.[1]; tutupObrol(); f?.(); simpan(); }, pergi(p) { D.ke(p); A.tutup(); }, suara() { suara.nyala = d.cfg.suara = !d.cfg.suara; simpan(); gambarPanel(); }, ajari() { A.tutup(); ajari(); },
   jawab(p) { if (lakukan('jawab', +p)) gambarPanel(); else tegur(); }, niat(p) { lakukan('niat', p) ? gambarPanel() : tegur(); },
-  mulai() { pesan = ''; lakukan('mulai'); d.jam = 6; if (!d.ajar && !d.game.krisis) setTimeout(ajari, 350); panel = d.game.krisis ? 'krisis' : null; gambar(); gambarPanel(true); },
+  mulai() { pesan = ''; lakukan('mulai'); d.jam = 6; if (layar === 'main' && !d.ajar && !d.game.krisis) setTimeout(ajari, 350); panel = d.game.krisis ? 'krisis' : null; gambar(); gambarPanel(true); },
   pulih() { lakukan('pulih'); gambar(); gambarPanel(true); },
   pilih(p) { lakukan('pilih', +p) ? (d.jam = 18.5, gambar(), gambarPanel(true)) : tegur(); },
-  tidur() { pesan = ''; const lalu = d.game.tamat, tg = d.game.tangguh; bunyi('malam'); lakukan('tidur'); d.jam = 6; D?.ke('rumah'); di = 'balai'; pesan = !tg && d.game.tangguh ? 'Tiga musim bahagia berturut-turut. Kampung ini tangguh.' : ''; panel = !lalu && d.game.tamat ? 'tamat' : 'pagi'; simpan(); gambar(); gambarPanel(true); },
+  tidur() { pesan = ''; const lalu = d.game.tamat, tg = d.game.tangguh; bunyi('malam'); lakukan('tidur'); d.jam = 6; D?.ke('rumah'); di = 'balai'; pesan = !tg && d.game.tangguh ? 'Tiga musim bahagia berturut-turut. Kampung ini tangguh.' : ''; panel = !lalu && d.game.tamat ? 'tamat' : layar === 'main' ? 'pagi' : null; simpan(); gambar(); gambarPanel(true); },
   santai(p) { lakukan('santai', p); segar(); }, ajar(p) { lakukan('ajar', p); segar(); },
   bangun(p) { lakukan('bangun', ...p.split(':')); segar(); }, lobi(p) { lakukan('lobi', ...p.split(':')); segar(); }, ajukan(p) { lakukan('ajukan', p); segar(); }, paksa(p) { lakukan('paksa', p); segar(); },
   baca(p) { lakukan('baca', p); bukaPanel('koran'); },
@@ -300,6 +313,6 @@ document.addEventListener('input', e => { const { id, value } = e.target; if (id
 $('panel').addEventListener('cancel', e => { e.preventDefault(); A.tutup(); });
 suara.nyala = d.cfg.suara !== false;
 let detik = 0;
-setInterval(() => { if (layar !== 'main' || document.hidden) return; if (J.detak(d.jaga, 1000)) { simpan(); panel = null; $('jeda').close(); gambarPanel(); main(); } else if (++detik % 15 === 0) simpan(); }, 1000);
+setInterval(() => { if (!['main', 'warung'].includes(layar) || document.hidden) return; if (J.detak(d.jaga, 1000)) { simpan(); panel = null; $('jeda').close(); gambarPanel(); main(); } else if (++detik % 15 === 0) simpan(); }, 1000);
 if ('serviceWorker' in navigator && !TINJAU) navigator.serviceWorker.register('sw.js').catch(() => { });
 gambar();

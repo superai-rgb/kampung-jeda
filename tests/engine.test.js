@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
-import * as E from '../src/engine.js'; import * as C from '../src/content.js'; import * as J from '../src/jaga.js'; import * as K from '../src/kripto.js';
+import * as E from '../src/engine.js'; import * as C from '../src/content.js'; import * as W from '../src/dagang.js'; import * as J from '../src/jaga.js'; import * as K from '../src/kripto.js';
 const jl = (s, ...a) => E.jalankan(s, ...a).s;
 const coba = (s, ...a) => { try { return jl(s, ...a); } catch (e) { if (e instanceof E.Galat) return s; throw e; } };
 export function main(strategi, tokoh = 'jaka', n = 70) {
@@ -35,8 +35,23 @@ test('ladang: cangkul, tanam, siram, tumbuh hanya bila basah, panen, beri', () =
 });
 test('energi membatasi ladang, pulih dengan santai dan tidur', () => { let s = jl(E.baru(), 'mulai'); s.energi = 3; assert.throws(() => jl(s, 'ladang', 'cangkul', 0), /pegal/); assert.equal(jl(s, 'santai', 'ngopi').energi, 43); });
 test('ikan dan rebung jumlahnya tetap', () => { let s = jl(E.baru(), 'mulai'); for (const n of [0, 1]) s = jl(s, 'ambil', 'ikan', n); assert.throws(() => jl(s, 'ambil', 'ikan', 2)); s = jl(s, 'ambil', 'rebung', 0); assert.throws(() => jl(s, 'ambil', 'rebung', 0)); });
-test('simpanan versi 1 dapat dibuka', () => { const s = E.baru(); s.v = 1; s.ladang = [{ c: 'padi', umur: 6 }, null, null, null, null, null]; s.hasil = 500; const x = E.perbarui(s); assert.equal(x.ladang.length, 24); assert.ok(E.matang(x.ladang[0])); assert.equal(x.tab, 30500); });
+test('simpanan versi 1 dapat dibuka', () => { const s = E.baru(); s.v = 1; delete s.warung; s.ladang = [{ c: 'padi', umur: 6 }, null, null, null, null, null]; s.hasil = 500; const x = E.perbarui(s); assert.equal(x.ladang.length, 24); assert.ok(E.matang(x.ladang[0])); assert.equal(x.tab, 30500); });
 test('dunia: semua tempat, warga, dan petak bisa dicapai dari rumah', async () => { const D = await import('../src/peta.js'); const g = D.jangkauan(E.baru()); for (const [k, [x, y]] of Object.entries(D.TITIK)) assert.ok(g.has(x + ',' + y), k); for (let i = 0; i < 24; i++) { const [x, y] = D.petakXY(i); assert.ok(g.has(x + ',' + y)); } });
+test('warung: sebulan berdagang selalu bisa dilayani, bon kembali, laba masuk akal', () => {
+  let s = E.baru(); const awal = s.tab; let layan = 0, bon = 0;
+  for (let h = 0; h < 30; h++) {
+    s = jl(s, 'mulai'); while (s.krisis) s = jl(s, 'pulih'); s = coba(s, 'isiRak');
+    while (E.warungBuka(s)) { const c = E.ceritaWarung(s); if (c) { s = jl(s, 'dengar', 0); continue; } const i = s.warung.tgl === s.hari ? s.warung.i : 0, p = W.pesanan(s.warung, s.hari, i), isi = {}; assert.ok(p.uang >= W.total(p.isi)); assert.equal(W.pecah(p.uang - W.total(p.isi)).reduce((a, b) => a + b, 0), p.uang - W.total(p.isi)); for (const k in p.isi) { const n = Math.min(p.isi[k], s.warung.stok[k] || 0); if (n) isi[k] = n; } if (p.bon) bon++; s = jl(s, 'layani', isi, p.bon ? 'bon' : 'lunas'); layan++; }
+    s = jl(s, 'sore'); if (s.fase === 'sore') s = jl(s, 'pilih', 1); s = jl(s, 'tidur');
+  }
+  console.log('warung 30 hari: pembeli', layan, 'bon', bon, 'tingkat', W.tingkat(s.warung.n), 'tabungan', awal, '->', s.tab); assert.ok(W.tingkat(s.warung.n) === 5 && bon > 0 && s.warung.bon.length <= 2 && s.tab > awal);
+});
+test('warung: barang yang tidak dipesan atau habis ditolak', () => { const s = jl(E.baru(), 'mulai'), p = W.pesanan(s.warung, 1, 0), lain = Object.keys(W.BARANG).find(k => !p.isi[k]); assert.throws(() => jl(s, 'layani', { [lain]: 1 }, 'lunas'), E.Galat); assert.throws(() => jl(s, 'layani', { [Object.keys(p.isi)[0]]: 9 }, 'lunas'), E.Galat); assert.throws(() => jl(s, 'layani', p.isi, 'bon'), E.Galat); });
+test('gambar: semua barang, pembeli, dan pecahan uang punya gambar', async () => {
+  const L = await import('../src/lukis.js'); for (const k in W.BARANG) assert.ok(!L.barang(k).includes('undefined'), k);
+  for (const k in W.PEMBELI) for (const w of ['biasa', 'senang', 'ragu']) assert.ok(!/undefined|NaN/.test(L.orang(W.PEMBELI[k], w)), k);
+  for (let n = 0; n < 100; n += 12) for (let h = 1; h < 60; h++) for (let i = 0; i < 8; i++) { const w = W.warungBaru(); w.n = n; if (h % 2) w.stok.singkong = 2; const p = W.pesanan(w, h, i); L.uang(p.uang); for (const u of W.pecah(p.uang - W.total(p.isi))) L.uang(u); assert.ok(p.uang >= W.total(p.isi)); }
+});
 test('batas aksi tiga per hari', () => { let s = jl(E.baru(), 'mulai'); for (const k of ['ngopi', 'catur', 'bambu']) s = jl(s, 'santai', k); assert.throws(() => jl(s, 'santai', 'tancap'), E.Galat); });
 test('proyek besar wajib musyawarah; memaksa ada akibatnya', () => { let s = jl(E.baru(), 'mulai'); assert.throws(() => jl(s, 'bangun', 'alami', 'got'), /musyawarah/); s = jl(s, 'paksa', 'alami'); assert.equal(s.trust, 38); });
 test('beton hanya lewat kontraktor', () => { let s = jl(jl(E.baru(), 'mulai'), 'paksa', 'beton'); assert.throws(() => jl(s, 'bangun', 'beton', 'got'), E.Galat); });
@@ -49,6 +64,6 @@ test('jurnal: sandi benar membuka, sandi salah gagal', async () => { const g = K
 test('kata terlarang tidak muncul di naskah', () => {
   const pola = new RegExp(`(?<![a-z])(${C.TERLARANG.join('|')})(?![a-z])`, 'i'), salah = [], cek = (v, d) => { if (typeof v === 'string') { if (pola.test(v)) salah.push(d + ': ' + v); } else if (v && typeof v === 'object') for (const k in v) cek(v[k], d + '.' + k); };
   for (const k in C) if (k !== 'TERLARANG') cek(C[k], k);
-  for (const f of ['../src/ui.js', '../src/scene.js', '../src/dunia.js', '../src/engine.js', '../index.html']) { let t; try { t = readFileSync(new URL(f, import.meta.url), 'utf8'); } catch { continue; } t = t.replace(/\breturn\b/g, ''); t.split('\n').forEach((b, i) => { if (pola.test(b)) salah.push(`${f}:${i + 1} ${b.match(pola)[0]}`); }); }
+  for (const f of ['../src/ui.js', '../src/scene.js', '../src/dunia.js', '../src/dagang.js', '../src/warung.js', '../src/engine.js', '../index.html']) { let t; try { t = readFileSync(new URL(f, import.meta.url), 'utf8'); } catch { continue; } t = t.replace(/\breturn\b/g, ''); t.split('\n').forEach((b, i) => { if (pola.test(b)) salah.push(`${f}:${i + 1} ${b.match(pola)[0]}`); }); }
   assert.deepEqual(salah, []);
 });

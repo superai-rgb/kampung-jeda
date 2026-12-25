@@ -1,1 +1,1 @@
-{ "name": "Kampung Jeda", "short_name": "Kampung Jeda", "lang": "id", "start_url": "./", "display": "standalone", "background_color": "#1d4a3a", "theme_color": "#1d4a3a", "icons": [{ "src": "ikon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }
+{ "name": "Kampung Jeda", "short_name": "Kampung Jeda", "lang": "id", "start_url": "./", "display": "standalone", "background_color": "#1257c9", "theme_color": "#1257c9", "icons": [{ "src": "ikon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }

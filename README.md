@@ -17,8 +17,11 @@ Setiap rilis, naikkan `V` di `sw.js` supaya pemain mendapat versi baru.
 - `src/engine.js`: aturan permainan, fungsi murni tanpa angka acak.
 - `src/jaga.js`: batas sesi, hitungan hari, gerbang titip modal.
 - `src/kripto.js`: enkripsi jurnal di perangkat.
+- `src/dagang.js`: barang, pembeli, pesanan, cerita warung.
+- `src/lukis.js`: gambar barang, uang, orang, dan warung. `src/warung.js`: layar warung.
 - `src/peta.js`: denah dunia, rintangan, dan rute jalan.
-- `src/dunia.js`: kanvas jelajah (gerak, warga, cuaca, malam). `src/suara.js`: bunyi.
+- `src/model3d.js`, `src/panggung3d.js`: model dan pelukis 3D (Three.js r170, lokal di `lib/`). Tanpa WebGL, `dunia.js` memakai gambar 2D.
+- `src/dunia.js`: gerak dan kanvas 2D cadangan (gerak, warga, cuaca, malam). `src/suara.js`: bunyi.
 - `src/scene.js`, `src/ui.js`: gambar tokoh, panel, tombol, dan percakapan.
 
 ## Kendali
