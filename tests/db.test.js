@@ -1,0 +1,20 @@
+// Menjalankan migrasi di Postgres sungguhan (PGlite) lalu mencoba menyerangnya sebagai pemain biasa.
+import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs'; import { PGlite } from '@electric-sql/pglite';
+const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-00000000000b', X = '00000000-0000-0000-0000-00000000000c';
+test('skema daring: RLS dan RPC', async t => {
+  const db = new PGlite();
+  await db.exec(`create role anon; create role authenticated; create schema auth; create table auth.users(id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('app.uid', true), '')::uuid $$;
+    grant usage on schema auth, public to anon, authenticated; insert into auth.users values ('${A}'),('${B}'),('${X}');`);
+  await db.exec(readFileSync(new URL('../supabase/migrations/001_awal.sql', import.meta.url), 'utf8'));
+  const sbg = async (u, q, p) => { await db.exec(`reset role; select set_config('app.uid','${u || ''}',false); set role ${u ? 'authenticated' : 'anon'}`); return (await db.query(q, p)).rows; };
+  for (const [u, n] of [[A, 'Ani'], [B, 'Budi'], [X, 'Xaver']]) await sbg(u, 'insert into profil(id,nama) values ($1,$2)', [u, n]);
+  const kode = (await sbg(B, 'select kode from profil'))[0].kode; let kw, us;
+  await t.test('pemain hanya melihat miliknya', async () => { await sbg(A, `insert into cadangan(isi) values ('{"v":1}')`); await sbg(A, 'insert into jurnal(iv,isi) values ($1,$2)', ['a'.repeat(16), 'x'.repeat(40)]); for (const tb of ['cadangan', 'jurnal']) assert.equal((await sbg(X, `select * from ${tb}`)).length, 0); assert.equal((await sbg(X, 'select * from profil')).length, 1); });
+  await t.test('tidak bisa menulis atas nama orang lain', async () => { await assert.rejects(sbg(X, `insert into cadangan(pemilik,isi) values ('${B}','{}')`)); await assert.rejects(sbg(X, `insert into jurnal(pemilik,iv,isi) values ('${A}','${'a'.repeat(16)}','${'x'.repeat(40)}')`)); assert.equal((await sbg(X, `update cadangan set isi='{}' returning 1`)).length, 0); await assert.rejects(sbg(X, `update profil set kode='CURANG'`)); });
+  await t.test('tanpa masuk: semua tertutup', async () => { for (const q of ['select * from jurnal', 'select * from profil', `select ajukan_usulan('waduk')`]) await assert.rejects(sbg('', q)); });
+  await t.test('kawan perlu persetujuan penerima', async () => { kw = (await sbg(A, 'select ajak_kawan($1) id', [kode]))[0].id; await assert.rejects(sbg(A, 'select terima_kawan($1)', [kw]), /TIDAK_BERHAK/); await assert.rejects(sbg(A, 'select kirim_kabar($1,$2)', [kw, 'hai']), /TIDAK_BERHAK/); await sbg(B, 'select terima_kawan($1)', [kw]); });
+  await t.test('kabar satu kali sehari, orang luar tidak bisa membaca', async () => { await sbg(A, 'select kirim_kabar($1,$2)', [kw, 'apa kabar']); await assert.rejects(sbg(A, 'select kirim_kabar($1,$2)', [kw, 'lagi']), /SUDAH_HARI_INI/); await assert.rejects(sbg(X, 'select kirim_kabar($1,$2)', [kw, 'hai'])); assert.equal((await sbg(X, 'select * from kabar_kawan')).length, 0); assert.equal((await sbg(B, 'select * from kabar_kawan')).length, 1); });
+  await t.test('satu orang satu suara, tidak bisa menyisipkan langsung', async () => { us = (await sbg(A, `select ajukan_usulan('waduk') id`))[0].id; await assert.rejects(sbg(A, `select ajukan_usulan('waduk')`)); await sbg(B, 'select pilih_usulan($1,true)', [us]); await sbg(B, 'select pilih_usulan($1,false)', [us]); const h = (await sbg(A, 'select * from hasil_usulan($1)', [us]))[0]; assert.deepEqual([+h.setuju, +h.total], [0, 1]); await assert.rejects(sbg(X, `insert into suara values ('${us}','${A}',true)`)); });
+  await t.test('menghapus profil menghapus semua datanya', async () => { await sbg(A, 'delete from profil'); await db.exec('reset role'); for (const tb of ['jurnal', 'cadangan', 'kawan', 'kabar_kawan', 'usulan']) assert.equal((await db.query(`select * from ${tb}`)).rows.length, 0, tb); });
+});
